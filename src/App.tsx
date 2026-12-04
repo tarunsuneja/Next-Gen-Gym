@@ -1,3 +1,7 @@
+import { ExpiredMembersPreview } from "./features/dashboard/ExpiredMembersPreview";
+import { MembershipDates } from "./MembershipDates";
+import { WhatsAppMessageSettings, messageKinds } from "./WhatsAppMessageSettings";
+import { PaymentQrSettings } from "./PaymentQrSettings";
 import { Brand } from "./Brand";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { VisitCheckout } from "./features/attendance/VisitCheckout";
@@ -19,9 +23,12 @@ import {
   WhatsAppLink,
   welcomeMessage,
   receiptMessage,
+  memberContactMessage,
 } from "./WhatsAppActions";
 import { CheckoutForm } from "./CheckoutForm";
 import { DashboardShortcuts } from "./DashboardShortcuts";
+import { accountInitials } from "./shared/accountName";
+import { whatsappAutomationAvailable } from "./features/messaging/availability";
 import { membershipCountdown } from "./shared/membershipCountdown";
 import { PendingPaymentsPreview } from "./features/dashboard/PendingPaymentsPreview";
 import { PlanDistribution } from "./PlanDistribution";
@@ -56,6 +63,7 @@ import {
   Menu,
   MessageCircle,
   Plus,
+  QrCode,
   Search,
   Settings,
   Users,
@@ -181,6 +189,8 @@ const nav: [Page, typeof Users][] = [
   ["Developer Tools", ShieldCheck],
 ];
 type ModalFields = {
+  extensionPayment?: boolean;
+  purchaseNext?: boolean;
   newRegistration?: boolean;
   member?: Member;
   payment?: Payment;
@@ -209,6 +219,7 @@ type Modal = ModalFields &
           | "attendanceRemove"
           | "settings"
           | "plan"
+          | "messageSettings"
           | "password";
       }
   );
@@ -246,6 +257,7 @@ export default function App() {
   const [collectionRange, setCollectionRange] = useState<RangeKey>("7");
   const [memberRequestId, setMemberRequestId] = useState(id);
   const [globalSearch, setGlobalSearch] = useState(false);
+  const [paymentQrOpen, setPaymentQrOpen] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -317,6 +329,8 @@ export default function App() {
   const {
     data,
     session,
+    loginName,
+    loginShortName,
     role,
     busy,
     setBusy,
@@ -343,6 +357,7 @@ export default function App() {
   });
   const [developerAccess, setDeveloperAccess] = useState<{ user: string; allowed: boolean }>();
   const developerAllowed = !!session && developerAccess?.user === session && developerAccess.allowed;
+  const [developerTab, setDeveloperTab] = useState("Data Cleanup");
   useEffect(() => {
     setDeveloperAccess(undefined);
     if (!session || !supabase) return;
@@ -601,6 +616,7 @@ export default function App() {
     return () => window.removeEventListener("beforeunload", preventLoss);
   }, [page, reminderDirty, reminderSending]);
   function navigate(p: Page) {
+    if ((p === "Audit" || p === "Developer Tools") && !developerAllowed) return false;
     if (!canLeaveReminder()) {
       setMenu(false);
       return false;
@@ -693,9 +709,13 @@ export default function App() {
     );
   const d = data,
     t = currentDay;
+  const selectedPrevious = selected ? workspaceIndex!.latest(selected.id) : undefined;
+  const purchaseNextAvailable = !!selected && !selected.archived &&
+    workspaceIndex!.balance(selected.id) === 0 && !!selectedPrevious && selectedPrevious.end < t;
   const {
     currentMembers,
     activeCount,
+    expiredCount,
     pending,
     todayPayments,
     soon,
@@ -726,7 +746,7 @@ export default function App() {
           p.at,
           p.method,
           p.amount / 100,
-          p.voided ? "Voided" : "Valid",
+          p.voided ? "Cancelled" : "Valid",
         ]),
       ]);
       return;
@@ -791,6 +811,8 @@ export default function App() {
                     ) || workspaceIndex!.latest(m.id),
                   b = workspaceIndex!.balance(m.id),
                   checked = checkins.find((a) => a.memberId === m.id);
+                const lastPeriod = workspaceIndex!.latest(m.id);
+                const canPurchaseNext = !m.archived && b === 0 && !!lastPeriod && lastPeriod.end < t;
                 return (
                   <tr key={m.id}>
                     <td data-label="Member">
@@ -894,12 +916,12 @@ export default function App() {
                         <>
                           {page === "Members" && (
                             <button
-                              className="small-button"
-                              disabled={workspaceIndex!.balance(m.id) <= 0}
-                              title={workspaceIndex!.balance(m.id) <= 0 ? "No outstanding payment" : "Collect outstanding payment"}
-                              onClick={() => setModal({ kind: "payment", member: m })}
+                              className={`small-button${canPurchaseNext ? " member-extend-action" : ""}`}
+                              disabled={!canPurchaseNext && b <= 0}
+                              title={canPurchaseNext ? "Purchase the next membership period" : b <= 0 ? "No outstanding payment" : "Collect outstanding payment"}
+                              onClick={() => setModal({ kind: "payment", member: m, purchaseNext: canPurchaseNext })}
                             >
-                              Collect payment
+                              {canPurchaseNext ? "Extend Membership" : "Collect payment"}
                             </button>
                           )}
                           <button
@@ -946,7 +968,7 @@ export default function App() {
                 <tr key={p.id}>
                   <td data-label="Receipt">
                     <span className="receipt-number">{p.receipt}</span>
-                    {p.voided && <Badge tone="red">Voided</Badge>}
+                    {p.voided && <Badge tone="red">Cancelled</Badge>}
                   </td>
                   <td data-label="Member">
                     <span className="member-identity">
@@ -1008,8 +1030,15 @@ export default function App() {
         );
       if (amount > 0 && Math.round(n("receivedAmount") * 100) !== amount)
         throw Error("The full payment amount is required.");
+      const paymentDate = s("paymentDate");
+      if (amount > 0 && (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) ||
+        !Number.isFinite(Date.parse(paymentDate + "T12:00:00Z")) ||
+        new Date(paymentDate + "T12:00:00Z").toISOString().slice(0, 10) !== paymentDate ||
+        paymentDate > today()))
+        throw Error("Choose a valid payment date on or before today.");
       return {
         amount,
+        ...(amount > 0 ? { paymentDate } : {}),
         method: amount ? method : "Cash",
         reference: s("reference").trim(),
         requestId: s("paymentRequestId"),
@@ -1210,7 +1239,7 @@ export default function App() {
           const receipt = updated.payments.find(
             (p) => p.requestId === s("paymentRequestId"),
           );
-          if (receipt) setModal({ kind: "receipt", payment: receipt });
+          if (receipt) setModal({ kind: "receipt", payment: receipt, extensionPayment: !settling && s("purchaseIntent") === "renewal" });
         }
       } else if (kind === "membershipEdit") {
         await mutate(
@@ -1291,7 +1320,7 @@ export default function App() {
         const removed = await mutate(
           {
             type: "memberDelete",
-            payload: { id: modal!.member!.id },
+            payload: { id: modal!.member!.id, reason: s("reason").trim() },
           },
           "Member deleted",
         );
@@ -1338,10 +1367,19 @@ export default function App() {
               name: s("name").trim(),
               phone: s("phone").trim(),
               address: s("address").trim(),
+              paymentQr: s("paymentQr"),
+              paymentPayee: s("paymentPayee").trim(),
+
             },
           },
           "Gym details updated",
         );
+      } else if (kind === "messageSettings") {
+        if (role !== "owner") throw Error("Only the admin can edit messages.");
+        await mutate({ type: "settings", payload: {
+          name: d.gym.name, phone: d.gym.phone, address: d.gym.address,
+          whatsappMessages: Object.fromEntries(messageKinds.map(kind => [kind, s(`message_${kind}`).trim()])),
+        } }, "WhatsApp messages updated");
       } else if (kind === "password") {
         const { error } = await supabase!.auth.updateUser({
           password: s("password"),
@@ -1380,7 +1418,7 @@ export default function App() {
         <span className="nav-label">Workspace</span>
         <nav aria-label="Main navigation">
           {nav
-            .filter(([p]) => (p !== "Audit" || role === "owner") && (p !== "Developer Tools" || developerAllowed))
+            .filter(([p]) => p !== "Audit" && (p !== "Developer Tools" || developerAllowed))
             .map(([p, Icon]) => (
               <button
                 key={p}
@@ -1477,8 +1515,8 @@ export default function App() {
               <CalendarDays size={16} />
               {date(t)}
             </span>
-            <span className="owner-pill">
-              {developerAllowed ? "Developer" : role === "owner" ? "Admin" : "Staff"}
+            <span className={`owner-pill${loginShortName ? "" : " account-initials"}`} title={loginName} aria-label={`Signed in as ${loginName}`}>
+              {loginShortName || accountInitials(loginName)}
             </span>
           </div>
         </header>
@@ -1504,6 +1542,8 @@ export default function App() {
                   Back to {page}
                 </button>
               ) : page === "Members" || page === "Dashboard" ? (
+                <>
+
                 <button
                   className="primary"
                   onClick={() => setModal({ kind: "member" })}
@@ -1511,6 +1551,16 @@ export default function App() {
                   <Plus size={18} />
                   Add member
                 </button>
+                <button
+                  type="button"
+                  className="secondary payment-qr-trigger"
+                  title="Show Payment QR Code"
+                  aria-label="Show Payment QR Code"
+                  onClick={() => setPaymentQrOpen(true)}
+                >
+                  <QrCode size={20} />
+                </button>
+                </>
               ) : page === "Fees & receipts" ? (
                 <button
                   className="primary"
@@ -1595,12 +1645,13 @@ export default function App() {
                   </button>
                   <button
                     className="primary"
-                    disabled={workspaceIndex!.balance(selected.id) <= 0}
-                    title={workspaceIndex!.balance(selected.id) <= 0 ? "No outstanding payment" : "Collect outstanding payment"}
-                    onClick={() => setModal({ kind: "payment", member: selected })}
+                    disabled={!purchaseNextAvailable && workspaceIndex!.balance(selected.id) <= 0}
+                    title={purchaseNextAvailable ? "Purchase a new membership period" : workspaceIndex!.balance(selected.id) <= 0 ? "No outstanding payment" : "Collect outstanding payment"}
+                    onClick={() => setModal({ kind: "payment", member: selected, purchaseNext: purchaseNextAvailable })}
                   >
-                    <Wallet size={16} /> Collect payment
+                    <Wallet size={16} /> {purchaseNextAvailable ? "Extend Membership" : "Collect payment"}
                   </button>
+                  <WhatsAppLink phone={selected.phone} message={memberContactMessage(d, selected)} className="small-button profile-whatsapp">WhatsApp Message</WhatsAppLink>
                   <details className="action-menu profile-more">
                     <summary>More actions</summary>
                     <div className="action-menu-items">
@@ -1611,7 +1662,7 @@ export default function App() {
                           rel="noopener noreferrer"
                           href={`https://wa.me/${normalizePhone(selected.phone).length === 10 ? "91" : ""}${normalizePhone(selected.phone)}?text=${encodeURIComponent(`Happy Birthday, ${selected.name}! Wishing you health, strength and happiness. Best wishes from ${d.gym.name}!`)}`}
                         >
-                          WhatsApp wishes
+                          WhatsApp Message
                         </a>
                       )}
                       <button
@@ -1834,9 +1885,11 @@ export default function App() {
                             </small>
                             <small>
                               {membershipStatus(m)} ·{" "}
-                              {m.dueDate
-                                ? `Payment due ${date(m.dueDate)}`
-                                : "Payment due date not set"}
+                              {workspaceIndex!.outstanding(m) > 0
+                                ? m.dueDate
+                                  ? `Payment due ${date(m.dueDate)}`
+                                  : "Payment due date not set"
+                                : m.cancelled ? "No payment due" : "Paid Up"}
                             </small>
                             {m.freezeStart && m.freezeEnd && (
                               <small>
@@ -2002,14 +2055,14 @@ export default function App() {
               </div>
               <div className="stats-grid dashboard-metrics">
                 <Stat
-                  title="Active members"
+                  title="Total Members"
                   onClick={() => {
                     navigate("Members");
-                    setFilter("Active");
+                    setFilter("All");
                   }}
-                  value={String(activeCount)}
+                  value={String(d.members.length)}
                   icon={<Users />}
-                  note={`Current · ${currentMembers.length} members in your gym`}
+                  note={<span className="member-count-breakdown"><span className="member-count-active">Active <b>{activeCount}</b></span><span className="member-count-expired">Expired <b>{expiredCount}</b></span></span>}
                   accent="teal"
                 />
                 <Stat
@@ -2034,14 +2087,14 @@ export default function App() {
                   onClick={openPendingPayments}
                   value={money(pending)}
                   icon={<CreditCard />}
-                  note={`Current · ${d.members.filter((m) => workspaceIndex!.balance(m.id) > 0).length} members with a balance`}
+                  note={`${d.members.filter((m) => workspaceIndex!.balance(m.id) > 0).length} member with pending dues`}
                   accent="amber"
                 />
                 <Stat
                   title="Today's check-ins"
                   value={String(checkins.length)}
                   icon={<Activity />}
-                  note={`${checkins.filter((a) => !a.outAt).length} inside now · ${checkins.filter((a) => !!a.outAt).length} checked out`}
+                  note={`Currently in: ${checkins.filter((a) => !a.outAt).length} | Checked out: ${checkins.filter((a) => !!a.outAt).length}`}
                   accent="blue"
                   onClick={() => {
                     navigate("Attendance");
@@ -2085,40 +2138,10 @@ export default function App() {
                   collect={collectFromDashboard}
                   viewAll={openPendingPayments}
                 />
-                <section className="panel dashboard-recent-payments">
-                  <div className="panel-header">
-                    <h2>Recent payments</h2>
-                    <button
-                      className="text-button"
-                      onClick={() => navigate("Fees & receipts")}
-                    >
-                      View all <ArrowUpRight size={15} />
-                    </button>
-                  </div>
-                  {d.payments
-                    .filter((p) => !p.voided)
-                    .slice()
-                    .sort((a, b) => b.at.localeCompare(a.at))
-                    .slice(0, 5)
-                    .map((p) => (
-                      <div className="list-item" key={p.id}>
-                        <Avatar
-                        name={workspaceIndex!.members.get(p.memberId)?.name || "Unknown member"}
-                        photo={workspaceIndex!.members.get(p.memberId)?.photo}
-                      />
-                      <div>
-                        <strong>{workspaceIndex!.members.get(p.memberId)?.name || "Unknown member"}</strong>
-                          <small>
-                            {p.receipt} · {p.method}
-                          </small>
-                        </div>
-                        <strong>{money(p.amount)}</strong>
-                      </div>
-                    ))}
-                  {!d.payments.some((p) => !p.voided) && (
-                    <Empty text="Your first collection will appear here." />
-                  )}
-                </section>
+                <ExpiredMembersPreview data={d} index={workspaceIndex!} day={currentDay}
+                  open={openMemberFromDashboard}
+                  viewAll={() => { navigate("Members"); setFilter("Expired"); }}
+                />
                 <section className="panel collection-panel">
                   <div className="panel-header">
                     <div>
@@ -2160,24 +2183,40 @@ export default function App() {
                 </section>
                 <PlanDistribution day={currentDay} data={d} open={viewPlan} />
 
-                <DashboardShortcuts
-                  section="members"
-                  data={d}
-                  add={() => setModal({ kind: "member" })}
-                  collect={() => setModal({ kind: "payment" })}
-                  pending={openPendingPayments}
-                  attendance={() => navigate("Attendance")}
-                  members={() => navigate("Members")}
-                  open={(member) => {
-                    navigate("Members");
-                    setSelected(member);
-                  }}
-                  setup={() => {
-                    navigate("Reminders");
-                    setMessagingSection("Setup");
-                    setReminderMode("Automated");
-                  }}
-                />
+                <section className="panel dashboard-recent-payments">
+                  <div className="panel-header">
+                    <h2>Recent Payments</h2>
+                    <button
+                      className="text-button"
+                      onClick={() => navigate("Fees & receipts")}
+                    >
+                      View all <ArrowUpRight size={15} />
+                    </button>
+                  </div>
+                  {d.payments
+                    .filter((p) => !p.voided)
+                    .slice()
+                    .sort((a, b) => b.at.localeCompare(a.at))
+                    .slice(0, 5)
+                    .map((p) => (
+                      <div className="list-item" key={p.id}>
+                        <Avatar
+                        name={workspaceIndex!.members.get(p.memberId)?.name || "Unknown member"}
+                        photo={workspaceIndex!.members.get(p.memberId)?.photo}
+                      />
+                      <div>
+                        <strong>{workspaceIndex!.members.get(p.memberId)?.name || "Unknown member"}</strong>
+                          <small>
+                            {p.receipt} · {p.method}
+                          </small>
+                        </div>
+                        <strong>{money(p.amount)}</strong>
+                      </div>
+                    ))}
+                  {!d.payments.some((p) => !p.voided) && (
+                    <Empty text="Your first collection will appear here." />
+                  )}
+                </section>
                 <MemberHighlights
                   variant="birthdays"
                   data={d}
@@ -2226,7 +2265,7 @@ export default function App() {
                   placeholder="Search name, phone or member ID"
                 />
               <div className="mobile-member-filters" role="group" aria-label="Quick member filters">
-                {["All", "Active", "Expired", "Archived", ...(!["All", "Active", "Expired", "Archived"].includes(filter) ? [filter] : [])].map((status) => <button type="button" key={status} aria-pressed={filter === status} className={filter === status ? "selected" : ""} onClick={() => setFilter(status)}>{status === "All" ? `All Members (${d.members.length})` : status === "Active" ? `Active (${activeCount})` : status}</button>)}
+                {["All", "Active", "Expired", "Archived", ...(!["All", "Active", "Expired", "Archived"].includes(filter) ? [filter] : [])].map((status) => <button type="button" key={status} aria-pressed={filter === status} className={filter === status ? "selected" : ""} onClick={() => setFilter(status)}>{status === "All" ? `All Members (${d.members.length})` : status === "Active" ? `Active (${activeCount})` : status === "Expired" ? `Expired (${expiredCount})` : status}</button>)}
               </div>
                 <div className="toolbar-actions">
                   <button
@@ -2501,6 +2540,7 @@ export default function App() {
             <>
               <div
                 className="tabs reminder-workspace-tabs"
+                hidden={!whatsappAutomationAvailable}
                 role="tablist"
                 aria-label="Reminder workspace"
               >
@@ -2526,7 +2566,7 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              {reminderMode === "Manual" ? (
+              {!whatsappAutomationAvailable || reminderMode === "Manual" ? (
                 <>
                   <div className="tabs" aria-label="Reminder categories">
                     {["Expiring soon", "Expired", "Pending fees"].map((x) => (
@@ -2604,7 +2644,7 @@ export default function App() {
                                   }
                                 >
                                   <MessageCircle size={17} />
-                                  Open WhatsApp
+                                  WhatsApp Message
                                 </a>
                               ) : (
                                 <span className="badge">
@@ -2657,28 +2697,28 @@ export default function App() {
               )}
             </>
           ) : page === "Developer Tools" ? (
-            developerAllowed ? <Suspense fallback={loading}><DeveloperTools onSaved={load} onPassword={() => setModal({ kind: "password" })} /></Suspense> : <p role="alert">Developer access required.</p>
+            developerAllowed ? <><div className="tabs" role="group" aria-label="Developer sections">{["Data Cleanup", "Audit"].map((tab) => <button type="button" key={tab} className={developerTab === tab ? "active" : ""} aria-pressed={developerTab === tab} onClick={() => setDeveloperTab(tab)}>{tab}</button>)}</div>{developerTab === "Audit" ? <AuditLog data={d} /> : <Suspense fallback={loading}><DeveloperTools onSaved={load} onPassword={() => setModal({ kind: "password" })} /></Suspense>}</> : <p role="alert">Developer access required.</p>
           ) : page === "Reports" ? (
             <Reports data={d} download={exportWithAudit} />
           ) : page === "Audit" ? (
-            role === "owner" ? (
+            developerAllowed ? (
               <AuditLog data={d} />
             ) : (
               <section className="panel settings-card">
                 <div className="panel-header">
-                  <h2>Admin permission required</h2>
+                  <h2>Developer access required</h2>
                 </div>
                 <p className="helper">
-                  Only the gym admin can view the activity audit.
+                  Only authorized developers can view the activity audit.
                 </p>
               </section>
             )
           ) : (
             <>
-              <div className="two-column">
+              <div className="settings-layout-grid">
                 <section className="panel settings-card">
                   <div className="panel-header">
-                    <h2>Gym details</h2>
+                    <h2>Gym Settings</h2>
                     {role === "owner" && (
                       <button
                         className="small-button"
@@ -2695,13 +2735,23 @@ export default function App() {
                     <dd>{d.gym.phone || "Not added"}</dd>
                     <dt>Address</dt>
                     <dd>{d.gym.address || "Not added"}</dd>
+
+                    <dt>Payment QR</dt><dd>{d.gym.paymentQr ? <><img className="payment-qr-thumbnail" src={d.gym.paymentQr} alt="Gym payment QR code" /><span>{d.gym.paymentPayee}</span></> : "Not added - Use Edit Details to upload"}</dd>
                     <dt>Currency & timezone</dt>
                     <dd>INR · Asia/Kolkata</dd>
                   </dl>
                 </section>
+              {role === "owner" && (
+                <StaffManager
+                  data={d}
+                  busy={busy}
+                  mutate={mutate}
+                  flash={flash}
+                />
+              )}
                 <section className="panel settings-card">
                   <div className="panel-header">
-                    <h2>Membership plans</h2>
+                    <h2>Membership Plans</h2>
                     {role === "owner" && (
                       <button
                         className="small-button"
@@ -2768,15 +2818,17 @@ export default function App() {
                     ))}
                   </div>
                 </section>
+                <section className="panel settings-card">
+                  <div className="panel-header">
+                    <h2>WhatsApp Messages</h2>
+                    {role === "owner" && <button type="button" className="small-button" onClick={() => setModal({ kind: "messageSettings" })}>Edit Messages</button>}
+                  </div>
+                  <div className="whatsapp-settings-summary">
+                    <p>Customize welcome messages, payment receipts, membership extension confirmations, payment reminders, membership expiry reminders and birthday wishes.</p>
+                    <p className="helper">Messages open in WhatsApp for manual sending.</p>
+                  </div>
+                </section>
               </div>
-              {role === "owner" && (
-                <StaffManager
-                  data={d}
-                  busy={busy}
-                  mutate={mutate}
-                  flash={flash}
-                />
-              )}
               <section className="panel settings-card">
                 <div className="panel-header">
                   <h2>Workspace & integrations</h2>
@@ -2789,7 +2841,7 @@ export default function App() {
                       Your gym records are protected by staff access policies.
                     </p>
                   </div>
-                  <div>
+                  {whatsappAutomationAvailable && <div>
                     <MessageCircle />
                     <h3>WhatsApp reminders</h3>
                     <p>
@@ -2806,7 +2858,7 @@ export default function App() {
                     >
                       Configure automation
                     </button>
-                  </div>
+                  </div>}
                   <div>
                     <Activity />
                     <h3>Biometric attendance</h3>
@@ -2866,6 +2918,22 @@ export default function App() {
           </div>
         </ModalView>
       )}
+      {paymentQrOpen && (
+        <ModalView title="Receive Payment" close={() => setPaymentQrOpen(false)} className="payment-qr-modal">
+          <div className="payment-qr-dialog">
+            {d.gym.paymentQr ? (
+              <>
+                <strong>{d.gym.paymentPayee || d.gym.name}</strong>
+                <img src={d.gym.paymentQr} alt="Scan this QR code to pay the gym" />
+                <p>Scan with any UPI app to pay.</p>
+                <p className="helper">Verify the payee and confirm receipt before recording the payment.</p>
+              </>
+            ) : (
+              <p>No payment QR code has been added. Upload one in Settings → Edit Details.</p>
+            )}
+          </div>
+        </ModalView>
+      )}
       {modal && (
         <ModalView
           key={
@@ -2885,12 +2953,13 @@ export default function App() {
           title={
             {
               member: modal.member ? "Edit member" : "Add a member",
-              payment: "Collect a payment",
+              payment: modal.purchaseNext ? "Extend Membership" : "Collect a payment",
               override: "Membership override",
               receipt: "Payment receipt",
               welcome: "Member registered",
-              void: "Void payment",
+              void: "Cancel payment",
               settings: "Gym details",
+              messageSettings: "WhatsApp Messages",
               plan: modal.plan ? "Modify plan" : "Add a plan",
               membershipEdit: "Edit membership",
               freeze: "Freeze membership",
@@ -2931,7 +3000,7 @@ export default function App() {
                   phone={modal.member.phone}
                   message={welcomeMessage(d, modal.member)}
                 >
-                  Send welcome
+                  WhatsApp Message
                 </WhatsAppLink>
                 <p className="muted">
                   Opens WhatsApp with a prepared message. Review and send there.
@@ -2942,6 +3011,7 @@ export default function App() {
                 data={d}
                 payment={modal.payment!}
                 newRegistration={modal.newRegistration}
+                extensionPayment={modal.extensionPayment}
                 canVoid={role === "owner"}
                 onVoid={(payment) => setModal({ kind: "void", payment })}
               />
@@ -2970,42 +3040,7 @@ export default function App() {
                       Update this member’s membership. Payments and receipts are
                       kept; the pending balance updates with the fee.
                     </p>
-                    <label>
-                      Plan name
-                      <input
-                        readOnly={
-                          modal.membership.amount === 0 ||
-                          d.payments.some(
-                            (p) =>
-                              p.membershipId === modal.membership!.id &&
-                              !p.voided &&
-                              p.amount > 0,
-                          )
-                        }
-                        name="planName"
-                        required
-                        maxLength={100}
-                        defaultValue={modal.membership.planName}
-                      />
-                    </label>
-                    <label>
-                      Start date
-                      <input
-                        type="date"
-                        name="start"
-                        required
-                        defaultValue={modal.membership.start}
-                      />
-                    </label>
-                    <label>
-                      Expiry date
-                      <input
-                        type="date"
-                        name="end"
-                        required
-                        defaultValue={modal.membership.end}
-                      />
-                    </label>
+                    <MembershipDates membership={modal.membership} plans={d.plans} locked={modal.membership.amount === 0 || d.payments.some(p => p.membershipId === modal.membership!.id && !p.voided && p.amount > 0)} />
                     <EditMembershipPricing
                       membership={modal.membership}
                       locked={
@@ -3018,14 +3053,17 @@ export default function App() {
                         )
                       }
                     />
-                    <label>
-                      Payment due date
-                      <input
-                        type="date"
-                        name="dueDate"
-                        defaultValue={modal.membership.dueDate || ""}
-                      />
-                    </label>
+                    {workspaceIndex!.outstanding(modal.membership) > 0 ? (
+                      <label>
+                        Payment Due Date
+                        <input type="date" name="dueDate" defaultValue={modal.membership.dueDate || ""} />
+                      </label>
+                    ) : (
+                      <>
+                        <input type="hidden" name="dueDate" value={modal.membership.dueDate || ""} />
+                        <p className="context-note">{modal.membership.cancelled ? "No payment due." : "Paid Up — no payment is pending for this membership."}</p>
+                      </>
+                    )}
                     {modal.membership.freezeEnd &&
                       modal.membership.freezeEnd >= t && (
                         <p className="context-note">
@@ -3079,8 +3117,9 @@ export default function App() {
                     <p className="modal-intro">
                       Permanently delete <strong>{modal.member.name}</strong>?
                       This removes their memberships, attendance and reminder
-                      history. Members with payment records cannot be deleted —
-                      archive them instead.
+                      history. If payment records exist, cancel every payment
+                      and membership first. Cancelled receipt details are kept
+                      in the developer audit history.
                     </p>
                     <div className="error" role="alert">
                       This action cannot be undone.
@@ -3088,6 +3127,10 @@ export default function App() {
                     <label className="checkbox">
                       <input type="checkbox" name="confirm" required />I
                       understand this member will be deleted permanently
+                    </label>
+                    <label>
+                      Reason For Deletion
+                      <textarea name="reason" required minLength={10} maxLength={1000} />
                     </label>
                   </>
                 )}
@@ -3162,7 +3205,7 @@ export default function App() {
                   />
                 )}
                 {modal.kind === "payment" && (
-                  <CheckoutForm data={d} member={modal.member} onReadyChange={setCheckoutReady} />
+                  <CheckoutForm data={d} member={modal.member} initialPurchase={modal.purchaseNext} onReadyChange={setCheckoutReady} />
                 )}
                 {(modal.kind === "override" || modal.kind === "void") && (
                   <>
@@ -3209,6 +3252,8 @@ export default function App() {
                     </label>
                   </>
                 )}
+                {modal.kind === "settings" && <PaymentQrSettings gym={d.gym} />}
+                {modal.kind === "messageSettings" && <WhatsAppMessageSettings gym={d.gym} />}
                 {modal.kind === "plan" && (
                   <>
                     <label>

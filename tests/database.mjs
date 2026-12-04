@@ -1093,6 +1093,18 @@ try {
     .filter((f) => f.endsWith(".sql") && f > "017_full_payment_checkout.sql")
     .sort())
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
+  const paymentQr = "data:image/png;base64,aGVsbG8=";
+  await action("settings", { name: "Renamed Gym", whatsappMessages: { welcome: "Hello {memberName}, welcome to {gymName}!" } });
+  assert.equal((await read()).gym.whatsappMessages.welcome, "Hello {memberName}, welcome to {gymName}!");
+  await action("settings", { name: "Renamed Gym", paymentQr, paymentPayee: "Gym Payee" });
+  d = await read();
+  assert.equal(d.gym.paymentQr, paymentQr);
+  assert.equal(d.gym.paymentPayee, "Gym Payee");
+  await action("settings", { name: "Renamed Gym" });
+  assert.equal((await read()).gym.paymentQr, paymentQr);
+  await assert.rejects(() => action("settings", { name: "Renamed Gym", paymentQr: "https://example.com/qr.svg" }), /check constraint/);
+  await action("settings", { name: "Renamed Gym", paymentQr: "", paymentPayee: "" });
+  assert.equal((await read()).gym.paymentQr, "");
   const scoped = (
     await db.query(
       "select get_gym_sections(array['members','payments']) as data",
@@ -1119,6 +1131,42 @@ try {
     discountValue: 0,
     dueDate: dates.later,
   };
+  // Accidental paid registration: only fully cancelled records may be deleted.
+  await db.exec("begin");
+  await action("member", {
+    name: "Accidental cleanup test", phone: "9876000999",
+    enrollment: { ...registrationFee, payment: { amount: 150000, method: "Cash", reference: "", requestId: crypto.randomUUID() } },
+  });
+  let cleanupData = await read();
+  const cleanupMember = cleanupData.members.find(m => m.phone === "9876000999");
+  const cleanupPeriod = cleanupData.memberships.find(s => s.memberId === cleanupMember.id);
+  const cleanupPayment = cleanupData.payments.find(p => p.memberId === cleanupMember.id);
+  const cleanupPayload = { id: cleanupMember.id, reason: "Accidental member and payment entry" };
+  const rejectCleanup = async (payload, pattern) => {
+    await db.exec("savepoint cleanup_rejection");
+    await assert.rejects(() => action("memberDelete", payload), pattern);
+    await db.exec("rollback to savepoint cleanup_rejection; release savepoint cleanup_rejection");
+  };
+  await rejectCleanup(cleanupPayload, /payment records/);
+  await action("void", { id: cleanupPayment.id, reason: "Accidental payment recorded" });
+  await rejectCleanup(cleanupPayload, /Cancel every membership/);
+  await action("cancel", { id: cleanupPeriod.id, reason: "Accidental membership recorded" });
+  await rejectCleanup({ id: cleanupMember.id }, /10 to 1000/);
+  const cleanupSequence = (await db.query("select receipt_seq from gyms where id=$1", [g])).rows[0].receipt_seq;
+  const cleanupRequest = crypto.randomUUID();
+  await action("memberDelete", cleanupPayload, cleanupRequest);
+  await action("memberDelete", cleanupPayload, cleanupRequest);
+  cleanupData = await read();
+  assert(!cleanupData.members.some(m => m.id === cleanupMember.id));
+  assert(!cleanupData.memberships.some(s => s.memberId === cleanupMember.id));
+  assert(!cleanupData.payments.some(p => p.memberId === cleanupMember.id));
+  const cleanupAudit = (await db.query("select payload from audit_logs where action='memberDelete' and payload->>'id'=$1 order by created_at desc limit 1", [cleanupMember.id])).rows[0].payload;
+  assert.equal(cleanupAudit.cancelledPaymentRecords[0].receipt, cleanupPayment.receipt);
+  assert.equal(cleanupAudit.cancelledPaymentRecords[0].voided, true);
+  assert.equal(cleanupAudit.deletedMemberships[0].cancelled, true);
+  assert.equal((await db.query("select receipt_seq from gyms where id=$1", [g])).rows[0].receipt_seq, cleanupSequence);
+  await action("member", { name: "Corrected member", phone: "9876000999" });
+  await db.exec("rollback");
   for (const [suffix, start] of [
     ["same-day", dates.today],
     ["future-start", dates.later],
@@ -1213,7 +1261,9 @@ try {
     amount: 150000,
     method: "UPI",
     reference: "",
+    paymentDate: "2020-10-10",
   };
+  await assert.rejects(() => action("payment", { ...settlement, paymentDate: "2099-01-01" }), /on or before today/);
   await action("payment", settlement, settlementId);
   await action("payment", settlement, settlementId);
   await assert.rejects(
@@ -1221,6 +1271,11 @@ try {
     /full pending balance/,
   );
   deferredData = await read();
+  const historicalPayment = deferredData.payments.find((p) => p.requestId === settlementId);
+  assert.equal(historicalPayment.at.slice(0, 10), "2020-10-10");
+  const storedDates = (await db.query("select (paid_at at time zone 'Asia/Kolkata')::date::text as paid, (recorded_at at time zone 'Asia/Kolkata')::date::text as recorded from payments where request_id=$1", [settlementId])).rows[0];
+  assert.equal(storedDates.paid, "2020-10-10");
+  assert.equal(storedDates.recorded, dates.today);
   assert.equal(
     deferredData.payments.filter((p) => p.memberId === deferredMember.id)
       .length,
@@ -1884,10 +1939,13 @@ try {
     (await read()).payments.length,
     "Every matching receipt can be reached",
   );
+  await assert.rejects(() => history("audit"), /Developer access/);
+  await db.query("update developer_accounts set enabled=true where user_id=$1", [owner]);
   assert((await history("audit")).rows.length <= 3);
+  await db.query("update developer_accounts set enabled=false where user_id=$1", [owner]);
   await assert.rejects(() => history("payments", null, 101), /Page size/);
   await db.query("select set_config('test.user',$1,false)", [staff]);
-  await assert.rejects(() => history("audit"), /Admin permission/);
+  await assert.rejects(() => history("audit"), /Developer access/);
   assert((await history("payments")).rows.length <= 3);
   await db.query("select set_config('test.user',$1,false)", [outsider]);
   await assert.rejects(() => history("payments"), /access/);

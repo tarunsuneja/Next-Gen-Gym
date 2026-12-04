@@ -256,30 +256,30 @@ try {
       const chartBox = await page.locator(".collection-panel").boundingBox();
       const planBox = await page.locator(".plan-distribution").boundingBox();
       const queueBox = await page.locator(".attention-panel").boundingBox();
-      const recentMembersBox = await page
-        .locator(".recent-members-panel")
+      const recentPaymentsBox = await page
+        .locator(".dashboard-recent-payments")
         .boundingBox();
       const birthdayBox = await page
         .locator(".birthday-highlights")
         .boundingBox();
       if (width > 1100) {
         assert(
-          Math.abs(recentMembersBox.y - birthdayBox.y) < 2,
-          "Birthday Wishes aligns with Recent Members",
+          Math.abs(recentPaymentsBox.y - birthdayBox.y) < 2,
+          "Birthday Wishes aligns with Recent Payments",
         );
         assert(
-          Math.abs(recentMembersBox.height - birthdayBox.height) < 2,
+          Math.abs(recentPaymentsBox.height - birthdayBox.height) < 2,
           "Community cards have equal height",
         );
       } else {
         assert(
-          birthdayBox.y >= recentMembersBox.y + recentMembersBox.height - 1,
+          birthdayBox.y >= recentPaymentsBox.y + recentPaymentsBox.height - 1,
           "Community cards stack on narrow screens",
         );
       }
       assert.equal(
         await page
-          .locator(".recent-members-panel h2")
+          .locator(".dashboard-recent-payments h2")
           .evaluate((el) => getComputedStyle(el).textTransform),
         "capitalize",
       );
@@ -344,8 +344,8 @@ try {
   assert.equal(await page.locator('.attention-panel input').count(), 0);
   assert.equal(await page.locator('.dashboard-board > :last-child').getAttribute('class'), 'panel attention-panel');
   assert.equal(
-    await page.locator(".recent-members-panel .list-item-button").count(),
-    3,
+    await page.locator(".dashboard-recent-payments .list-item").count(),
+    5,
   );
   assert.equal(
     await page.locator(".pending-fees-panel .list-item-button").count(),

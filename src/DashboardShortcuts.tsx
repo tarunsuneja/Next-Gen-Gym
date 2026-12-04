@@ -6,8 +6,7 @@ import {
   ArrowUpRight,
   Lightbulb,
 } from "lucide-react";
-import { MemberAvatar } from "./MemberAvatar";
-import { type Data, type Member, latest, date } from "./domain";
+import { type Data, type Member } from "./domain";
 export function DashboardShortcuts({
   data,
   add,
@@ -19,7 +18,7 @@ export function DashboardShortcuts({
   setup,
   section,
 }: {
-  section: "actions" | "members" | "tip";
+  section: "actions" | "tip";
   data: Data;
   add: () => void;
   collect: () => void;
@@ -29,11 +28,6 @@ export function DashboardShortcuts({
   open: (m: Member) => void;
   setup: () => void;
 }) {
-  const recent = [...data.members]
-    .sort(
-      (a, b) => b.joined.localeCompare(a.joined) || b.id.localeCompare(a.id),
-    )
-    .slice(0, 3);
   const actions = [
     {
       title: "Add new member",
@@ -85,44 +79,6 @@ export function DashboardShortcuts({
               </button>
             ))}
           </div>
-        </section>
-      )}
-      {section === "members" && (
-        <section className="panel recent-members-panel">
-          <div className="panel-header">
-            <h2>Recent members</h2>
-            <button
-              className="text-button"
-              onClick={members}
-              aria-label="View all recent members"
-            >
-              View all <ArrowUpRight size={14} />
-            </button>
-          </div>
-          {recent.map((m) => {
-            const plan = latest(data, m.id)?.planName || "No plan";
-            return (
-              <button
-                type="button"
-                className="list-item list-item-button"
-                key={m.id}
-                onClick={() => open(m)}
-                aria-label={`Open ${m.name}`}
-              >
-                <MemberAvatar name={m.name} photo={m.photo} />
-                <div>
-                  <strong>{m.name}</strong>
-                  <small>{plan}</small>
-                </div>
-                <strong>{date(m.joined)}</strong>
-              </button>
-            );
-          })}
-          {!recent.length && (
-            <div className="empty">
-              <p>No members yet.</p>
-            </div>
-          )}
         </section>
       )}
       {section === "tip" && (

@@ -44,7 +44,7 @@ export function PendingPaymentsPreview({
               onClick={() => open(member)}
             >
               <MemberAvatar name={member.name} photo={member.photo} />
-              <div>
+              <div className="pending-member-details">
                 <strong>{member.name}</strong>
                 <small>
                   {date(due)} ·{" "}
@@ -69,7 +69,7 @@ export function PendingPaymentsPreview({
                 phone={member.phone}
                 message={dueMessage(data, member)}
               >
-                WhatsApp Reminder
+                WhatsApp Message
               </WhatsAppLink>
             </div>
           </div>

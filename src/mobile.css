@@ -1898,3 +1898,505 @@
     padding: 10px 0;
   }
 }
+
+/* Date controls must shrink within their grid tracks, including native iOS inputs. */
+.form-grid > *,
+.member-birth-age > *,
+.registration-card > label {
+  min-width: 0;
+}
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  text-align: left;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+}
+input[type="date"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit {
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+.member-birth-age {
+  grid-template-columns: minmax(0, 1fr) minmax(76px, 0.45fr);
+  column-gap: 12px;
+}
+.member-birth-age > label,
+.member-birth-age > .member-age-field {
+  width: 100%;
+  min-width: 0;
+}
+.member-birth-age input,
+.member-birth-age output {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.member-birth-age input[type="date"],
+.member-birth-age output {
+  min-height: 44px;
+}
+.checkout-form .checkout-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-sizing: border-box;
+}
+.checkout-form .checkout-search > svg {
+  flex: 0 0 18px;
+  margin: 0;
+  color: var(--muted);
+}
+.checkout-form .checkout-search > input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 12px 0;
+  min-height: 44px;
+}
+.checkout-form .checkout-search:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.checkout-form .checkout-search > input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.pagination.server-pagination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.pagination.server-pagination > span {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  text-align: center;
+  line-height: 1.4;
+  margin: 0;
+}
+.pagination.server-pagination > div {
+  display: contents;
+}
+.pagination.server-pagination > div > button {
+  grid-row: 1;
+  min-height: 42px;
+  margin: 0;
+}
+.pagination.server-pagination > div > button:first-child {
+  grid-column: 1;
+  justify-self: start;
+}
+.pagination.server-pagination > div > button:last-child {
+  grid-column: 3;
+  justify-self: end;
+}
+@media screen and (max-width: 600px) {
+  .pagination.server-pagination {
+    padding: 12px;
+  }
+  .pagination.server-pagination > span {
+    font-size: 11px;
+  }
+  .pagination.server-pagination > div > button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+}
+
+.reminder-workspace-tabs[hidden] {
+  display: none;
+}
+
+.topbar-right > .owner-pill {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .topbar-right > .owner-pill {
+    max-width: 128px;
+    font-size: 12px;
+  }
+}
+
+.topbar-right > .owner-pill.account-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* One focus border around the entire global search field. */
+.global-search-content .member-finder > label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 12px;
+}
+.global-search-content .member-finder > label:focus-within {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: none;
+}
+.global-search-content .member-finder > label > svg {
+  flex: 0 0 19px;
+}
+.global-search-content .member-finder > label > input,
+.global-search-content .member-finder > label > input:focus,
+.global-search-content .member-finder > label > input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+}
+
+.filter-notice.scoped-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  min-height: 56px;
+  box-sizing: border-box;
+}
+.filter-notice.scoped-filter > span {
+  display: block;
+  margin: 0;
+  padding: 0;
+  line-height: 1.5;
+}
+.filter-notice.scoped-filter > .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 6px 4px;
+  min-height: 32px;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+@media screen and (max-width: 600px) {
+  .filter-notice.scoped-filter {
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+}
+
+.ik-onkar {
+  display: inline-block;
+  margin-left: 4px;
+  font-family: "Nirmala UI", "Gurmukhi MN", "Gurmukhi Sangam MN", sans-serif;
+  font-size: 1.15em;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.2;
+  vertical-align: baseline;
+  text-transform: none;
+}
+
+/* Shared list searches have one border around icon and input on every screen. */
+.search {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  border: 1px solid var(--line);
+}
+.search:focus-within {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: none;
+}
+.search > input,
+.search > input:focus,
+.search > input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  min-width: 0;
+  border-radius: 0;
+}
+.search > svg {
+  flex-shrink: 0;
+}
+
+/* Report headings, empty states and row values use a shared content edge. */
+.reports-workspace {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.reports-workspace > .two-column {
+  align-items: start;
+}
+.reports-workspace .panel-header {
+  align-items: center;
+  gap: 12px;
+}
+.reports-workspace .panel-header > div {
+  min-width: 0;
+}
+.reports-workspace .panel > .helper,
+.reports-workspace .panel > .record-scroll > .helper {
+  margin: 0;
+  padding: 14px 24px 20px;
+  line-height: 1.6;
+}
+.reports-workspace .list-item {
+  align-items: center;
+  gap: 12px;
+}
+.reports-workspace .list-item > strong:last-child {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reports-workspace .plan-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media screen and (max-width: 600px) {
+  .reports-workspace {
+    gap: 12px;
+  }
+  .reports-workspace .panel > .helper,
+  .reports-workspace .panel > .record-scroll > .helper {
+    padding: 10px 12px 14px;
+  }
+}
+
+/* Align report range controls and actions on a common vertical center. */
+.reports-workspace .report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+}
+.reports-workspace .report-controls > .report-range {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+  align-self: center;
+  margin: 0;
+}
+.reports-workspace .report-controls > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex: 0 1 160px;
+  width: 160px;
+  min-width: 0;
+  margin: 0;
+  align-self: center;
+  line-height: 1.4;
+}
+.reports-workspace .report-controls > label > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+}
+.reports-workspace .report-controls > .report-actions {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+  padding: 0;
+}
+.reports-workspace .report-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  white-space: nowrap;
+}
+@media screen and (max-width: 720px) {
+  .reports-workspace .report-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px;
+    gap: 12px;
+  }
+  .reports-workspace .report-controls > .report-range {
+    grid-column: 1 / -1;
+  }
+  .reports-workspace .report-controls > label {
+    width: 100%;
+  }
+  .reports-workspace .report-controls > .report-actions {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+  }
+  .reports-workspace .report-actions > button {
+    flex: 1;
+    white-space: normal;
+  }
+}
+
+@media screen and (min-width: 721px) {
+  .reports-workspace .report-controls {
+    align-items: flex-end;
+  }
+  .reports-workspace .report-controls > .report-range {
+    flex: 0 1 260px;
+    align-self: center;
+    margin-right: 8px;
+  }
+  .reports-workspace .report-controls > label {
+    align-self: flex-end;
+  }
+  .reports-workspace .report-controls > .report-actions {
+    align-self: flex-end;
+  }
+}
+
+/* Consistent collection popup content edges and compact empty-search spacing. */
+.checkout-modal .modal-heading {
+  align-items: center;
+  margin-bottom: 0;
+  padding: 18px 24px;
+}
+.checkout-modal > form {
+  padding: 20px 24px;
+}
+.checkout-modal .checkout-form > h3:first-of-type {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.checkout-modal .checkout-form > label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+}
+.checkout-modal .checkout-search {
+  min-height: 44px;
+}
+.checkout-modal .checkout-search > input {
+  line-height: 1.5;
+  min-height: 44px;
+}
+.checkout-modal .checkout-search:focus-within {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--brand);
+}
+.checkout-modal .checkout-results:empty {
+  display: none;
+}
+.checkout-modal .checkout-form > .helper {
+  margin: 12px 0 0;
+  padding: 0;
+  line-height: 1.6;
+}
+.checkout-modal .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+}
+.checkout-modal .form-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 16px;
+  line-height: 1.4;
+}
+@media screen and (max-width: 600px) {
+  .checkout-modal .modal-heading {
+    padding: 14px 16px;
+  }
+  .checkout-modal > form {
+    padding: 16px;
+  }
+  .checkout-modal .form-actions {
+    gap: 8px;
+  }
+  .checkout-modal .form-actions > button {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 8px;
+  }
+}
+.payment-qr-display{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;border:1px solid var(--border,#e4e4e7);border-radius:12px;margin:12px 0;text-align:center}.payment-qr-display img,.payment-qr-preview{width:240px;max-width:100%;height:auto;object-fit:contain;background:white;padding:12px;border-radius:8px;box-sizing:border-box}.payment-qr-thumbnail{display:block;width:96px;height:auto;background:white;padding:4px;margin-bottom:6px}.payment-qr-settings{display:grid;gap:12px}.payment-qr-settings h3{margin:12px 0 0}
+.heading-actions .payment-qr-trigger{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0;border-radius:10px}.payment-qr-dialog{display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px;text-align:center}.payment-qr-dialog img{display:block;width:320px;max-width:100%;height:auto;background:#fff;padding:16px;box-sizing:border-box;border-radius:12px}.payment-qr-dialog p{margin:0}.payment-qr-modal{max-width:440px}
+.page-heading .heading-actions:has(.payment-qr-trigger){gap:6px}.heading-actions .payment-qr-trigger{width:38px;min-width:38px;height:38px;flex-basis:38px;align-self:center}.whatsapp-message-settings{display:grid;gap:12px;margin-top:20px}.whatsapp-message-settings h3{margin:0}
+.whatsapp-settings-summary{padding:0 24px 20px}.whatsapp-settings-summary p{margin:0 0 8px}@media(max-width:720px){.whatsapp-settings-summary{padding:0 12px 12px}}
+.settings-layout-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.settings-layout-grid>*{min-width:0;margin:0}.settings-layout-grid .staff-add{display:flex;flex-wrap:wrap;gap:10px}.settings-layout-grid .staff-add>input{flex:1 1 180px;min-width:0}.settings-layout-grid .staff-add>select{flex:1 1 120px;min-width:0}@media(max-width:900px){.settings-layout-grid{grid-template-columns:minmax(0,1fr);gap:14px}}
+.staff-table-container{overflow-x:auto}.staff-access-table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}.staff-access-table th{font-weight:500;color:var(--muted,#707580);font-size:12px}.staff-access-table th,.staff-access-table td{padding:12px 14px;border-bottom:1px solid var(--border,#e4e4e7);vertical-align:middle}.staff-access-table td:first-child{overflow-wrap:anywhere;max-width:220px}.staff-access-table td small{display:block;margin-top:4px;color:var(--muted,#707580)}.staff-access-table tbody tr:last-child td{border-bottom:0}.staff-row-actions{display:flex;gap:6px}.staff-row-actions button{padding:6px 10px;white-space:nowrap}.staff-access-form{padding:20px;display:grid;gap:14px}.staff-access-form label{display:grid;gap:8px}.staff-access-form p{margin:0}@media(max-width:600px){.staff-access-table th,.staff-access-table td{padding:10px 8px;font-size:12px}.staff-row-actions{flex-direction:column}.staff-row-actions button{min-height:36px}.staff-access-form{padding:16px}}
+.registration-reference-layout .registration-membership-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.registration-membership-grid>.registration-plan-field{grid-column:1 / -1}@media(max-width:600px){.registration-reference-layout .registration-membership-grid{grid-template-columns:minmax(0,1fr)}}
+.pending-fees-panel .pending-member-details{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}.pending-fees-panel .pending-member-details>small{margin:0}
+.member-count-breakdown{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}.member-count-breakdown>span{display:inline-flex;align-items:center;gap:5px}.member-count-breakdown b{font-size:inherit;font-weight:700}.member-count-active{color:var(--green,#16836c)}.member-count-expired{color:var(--amber,#a16d18)}
+@media(max-width:720px){.members-directory .table-scroll td.row-action>.small-button.member-extend-action{display:inline-flex;position:relative;z-index:2;grid-column:1 / -1;justify-self:end;align-items:center;justify-content:center;min-height:44px;margin-top:8px}}
+.expired-member-row{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}.expired-member-row:last-child{border-bottom:0}.expired-member-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0;border:0;background:transparent;text-align:left;color:inherit}.expired-member-open>span{display:grid;gap:5px;min-width:0}.expired-member-open strong{overflow-wrap:anywhere}.expired-member-open small{color:var(--muted);font-size:12px}.expired-member-row>.small-button{flex-shrink:0}.dashboard-board>.expired-members-panel{order:0}@media(max-width:600px){.expired-member-row{padding:12px;gap:8px}.expired-member-open{gap:8px}.expired-member-row>.small-button{font-size:12px;padding:8px;min-height:44px;max-width:125px}.expired-member-open .avatar{width:36px;height:36px;flex:0 0 36px}}
+.profile-actions>.profile-whatsapp{min-height:44px}.expired-whatsapp-message{color:var(--brand)}@media(max-width:720px){.profile-summary .profile-actions>.profile-whatsapp{grid-column:1 / -1;grid-row:3;display:flex;align-items:center;justify-content:center}}
+.expired-member-row{container-type:inline-size;container-name:expired-member}
+.expired-member-row>.expired-whatsapp-message{margin-left:0;min-height:44px;max-width:none;box-sizing:border-box;white-space:nowrap}
+.expired-whatsapp-message>svg{width:16px;height:16px;flex:0 0 16px}
+@media(max-width:600px){.expired-member-row{display:flex;align-items:center;gap:8px}.expired-member-row>.expired-whatsapp-message{max-width:none;min-width:44px;padding:10px 12px}}
+@container expired-member (max-width:420px){.expired-whatsapp-message>.expired-reminder-label{display:none}.expired-member-row>.expired-whatsapp-message{width:44px;min-width:44px;height:44px;padding:0;gap:0;justify-content:center}}
+.receipt-whatsapp-menu{position:relative;min-width:0}.receipt-whatsapp-menu>summary{min-height:44px;height:100%;box-sizing:border-box;list-style:none;cursor:pointer;white-space:normal}.receipt-whatsapp-menu>summary::-webkit-details-marker{display:none}.receipt-whatsapp-menu>summary>svg{flex-shrink:0}.receipt-whatsapp-options{position:absolute;bottom:calc(100% + 8px);left:0;z-index:10;display:grid;gap:4px;min-width:200px;max-width:calc(100vw - 48px);padding:6px;background:var(--panel,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0002}.receipt-whatsapp-options>.small-button{min-height:44px;justify-content:flex-start;white-space:normal}

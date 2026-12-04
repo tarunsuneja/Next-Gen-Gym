@@ -69,7 +69,7 @@ try {
         amount: p.amount,
         method: p.method,
         reference: p.reference || "",
-        at: new Date().toISOString(),
+        at: p.paymentDate && p.paymentDate !== today() ? `${p.paymentDate}T12:00:00+05:30` : new Date().toISOString(),
         receipt: `GD-${String(data.payments.length + 1).padStart(6, "0")}`,
         voided: false,
         voidReason: "",
@@ -160,7 +160,7 @@ try {
         body: JSON.stringify(result),
       });
     });
-    await page.goto("http://127.0.0.1:5173/", {
+    await page.goto(process.env.GYMDESK_TEST_URL || "http://127.0.0.1:5173/", {
       waitUntil: "domcontentloaded",
     });
     await page.getByLabel("Email address").fill(user.email);
@@ -186,18 +186,79 @@ try {
         .getByRole("heading", { name: "Payment receipt", exact: true })
         .waitFor();
       assert(await page.getByRole("dialog").innerText());
+      await page.locator(".receipt-whatsapp-menu > summary").click();
       const link = page.getByRole("link", {
-        name: "WhatsApp receipt",
+        name: "Payment Receipt",
         exact: true,
       });
       const href = await link.getAttribute("href");
       assert(href.startsWith("https://wa.me/91"));
       assert(decodeURIComponent(href).includes("Receipt: GD-"));
       assert.equal(await link.getAttribute("target"), "_blank");
+      const lastWrite = writes.at(-1);
+      const extensionConfirmation = page.getByRole("link", { name: "Extension Confirmation", exact: true });
+      if (lastWrite?.action_type === "membership") {
+        assert(await extensionConfirmation.isVisible());
+        const extensionHref = await extensionConfirmation.getAttribute("href");
+        const payment = data.payments.find(p => p.requestId === lastWrite.payload.payment.requestId);
+        const period = data.memberships.find(s => s.id === payment.membershipId);
+        const message = decodeURIComponent(extensionHref);
+        assert(message.includes("has been extended"));
+        assert(message.includes(payment.receipt));
+        assert(message.includes(period.planName));
+        assert.equal(await extensionConfirmation.getAttribute("target"), "_blank");
+      } else if (lastWrite?.action_type === "member") {
+        assert.equal(await extensionConfirmation.count(), 0);
+      }
+
       await close();
     }
+    // Dashboard places expired members beside dues and recent payments beside birthdays.
+    assert.equal(await page.locator(".dashboard-board .recent-members-panel").count(), 0);
+    const dashboardOrder = await page.locator(".dashboard-board").evaluate(el => Array.from(el.children).map(child => child.className));
+    const expiredPosition = dashboardOrder.findIndex(c => c.includes("expired-members-panel"));
+    const paymentsPosition = dashboardOrder.findIndex(c => c.includes("dashboard-recent-payments"));
+    const collectionsPosition = dashboardOrder.findIndex(c => c.includes("collection-panel"));
+    const birthdayPosition = dashboardOrder.findIndex(c => c.includes("birthday-highlights"));
+    assert(expiredPosition >= 0 && expiredPosition < collectionsPosition);
+    assert(paymentsPosition > collectionsPosition && birthdayPosition === paymentsPosition + 1);
+    const expiredCard = page.locator(".expired-members-panel");
+    const expiredRow = expiredCard.locator(".expired-member-row").filter({ hasText: "Vikram Singh" });
+    assert.equal(await expiredRow.getByRole("button", { name: "Extend Membership", exact: true }).count(), 0);
+    const expiryHref = await expiredRow.getByRole("link", { name: "WhatsApp Message", exact: true }).getAttribute("href");
+    assert(expiryHref.startsWith("https://wa.me/91"));
+    assert(decodeURIComponent(expiryHref).includes("expired on"));
+    assert(!decodeURIComponent(expiryHref).includes("pending membership fee"));
+    if (width === 390) {
+      for (const mobileWidth of [320, 360, 390]) {
+        await page.setViewportSize({ width: mobileWidth, height: 1000 });
+        const reminderButton = expiredRow.getByRole("link", { name: "WhatsApp Message", exact: true });
+        await reminderButton.scrollIntoViewIfNeeded();
+        const layout = await reminderButton.evaluate(el => {
+          const button = el.getBoundingClientRect(), icon = el.querySelector("svg").getBoundingClientRect();
+          const text = el.querySelector(".expired-reminder-label");
+          const labelVisible = getComputedStyle(text).display !== "none";
+          const member = el.parentElement.querySelector(".expired-member-open").getBoundingClientRect();
+          const bounds = labelVisible ? [icon, text.getBoundingClientRect()] : [icon];
+          return { fits: el.scrollWidth <= el.clientWidth + 1, height: button.height, labelVisible,
+            rightAligned: button.left >= member.right && Math.abs((button.top + button.bottom) / 2 - (member.top + member.bottom) / 2) < 2,
+            inside: bounds.every(rect => rect.left >= button.left && rect.right <= button.right && rect.top >= button.top && rect.bottom <= button.bottom) };
+        });
+        assert(layout.fits && layout.inside, `Reminder icon and text stay inside button at ${mobileWidth}px`);
+        assert(layout.height >= 44, "Reminder keeps a usable touch target");
+        assert(layout.rightAligned && !layout.labelVisible, "Narrow rows keep an icon-only reminder on the right");
+      }
+    }
+
+    await expiredCard.getByRole("button", { name: "View all expired members" }).click();
+    assert.equal(await page.getByRole("button", { name: /^Expired \(/ }).getAttribute("aria-pressed"), "true");
+    await nav("Dashboard");
     await nav("Fees & receipts");
     await page.getByRole("button", { name: "Collect payment", exact: true }).click();
+    assert.equal(await page.locator('.checkout-form h3').filter({ hasText: 'Select member' }).count(), 1);
+    const searchBounds = await page.locator('.checkout-search').boundingBox();
+    const iconBounds = await page.locator('.checkout-search > svg').boundingBox();
+    assert(iconBounds.x >= searchBounds.x && iconBounds.x + iconBounds.width <= searchBounds.x + searchBounds.width, 'Search icon stays inside the input container');
     assert(
       await page
         .getByRole("button", { name: "Receive full payment", exact: true })
@@ -275,6 +336,8 @@ try {
       });
     }
     // Reapply a deterministic discounted purchase after the theme comparison.
+    const historicalPaymentDate = shiftDay(today(), -10);
+    await page.getByLabel("Payment date", { exact: true }).fill(historicalPaymentDate);
     await page
       .getByLabel("Membership plan", { exact: true })
       .selectOption(data.plans[1].id);
@@ -294,6 +357,7 @@ try {
     await receipt();
     assert.equal(writes.at(-1).action_type, "membership");
     assert.equal(writes.at(-1).payload.payment.amount, 270000);
+    assert.equal(writes.at(-1).payload.payment.paymentDate, historicalPaymentDate);
     assert.equal(balance(data, member.id), 0);
     // Existing full balance settlement keeps the historic partial receipt.
     await page
@@ -353,6 +417,16 @@ try {
     // One registration submission carries member + membership + full payment; a retry preserves entered values.
     await nav("Dashboard");
     await page.getByRole("button", { name: "Add member", exact: true }).click();
+    const dobBounds = await page.locator('input[name="dob"]').boundingBox();
+    const ageBounds = await page.locator('#member-age').boundingBox();
+    assert(dobBounds.x + dobBounds.width <= ageBounds.x - 6, 'DOB and age do not overlap');
+    for (const input of await page.locator('.modal input[type="date"]').all()) {
+      const bounds = await input.boundingBox();
+      const container = await input.locator('..').boundingBox();
+      assert(bounds.x >= container.x - 1 && bounds.x + bounds.width <= container.x + container.width + 1, 'Date input stays inside its field');
+      assert.equal(await input.evaluate((element) => getComputedStyle(element).textAlign), 'left');
+    }
+    await page.screenshot({ path: `tests/artifacts/checkout/registration-date-layout-${width}.png`, animations: 'disabled' });
     await page
       .getByLabel("Full name", { exact: true })
       .fill("Checkout New Member");
@@ -410,6 +484,14 @@ try {
       await page
         .getByLabel("Joining date", { exact: true })
         .fill(shiftDay(today(), -2));
+      assert.equal(await page.getByLabel("Start date", { exact: true }).inputValue(), shiftDay(today(), -2));
+      assert.equal(await page.getByLabel("Payment date", { exact: true }).inputValue(), shiftDay(today(), -2));
+      await page.getByLabel("Start date", { exact: true }).fill(shiftDay(today(), 1));
+      await page.getByLabel("Payment date", { exact: true }).fill(shiftDay(today(), -1));
+      await page.getByLabel("Joining date", { exact: true }).fill(shiftDay(today(), -3));
+      assert.equal(await page.getByLabel("Start date", { exact: true }).inputValue(), shiftDay(today(), 1));
+      assert.equal(await page.getByLabel("Payment date", { exact: true }).inputValue(), shiftDay(today(), -1));
+      await page.getByLabel("Joining date", { exact: true }).fill(shiftDay(today(), -2));
       await page.getByLabel("Full name", { exact: true }).fill(name);
       await page
         .getByLabel("Phone number", { exact: true })
@@ -529,11 +611,48 @@ try {
       .getByRole("heading", { name: "Member registered", exact: true })
       .waitFor();
     const welcome = await page
-      .getByRole("link", { name: "Send welcome", exact: true })
+      .getByRole("dialog", { name: "Member registered", exact: true })
+      .getByRole("link", { name: "WhatsApp Message", exact: true })
       .getAttribute("href");
     assert(welcome.includes("919876543220"));
     assert(decodeURIComponent(welcome).includes("Profile Only"));
     await close();
+    // Expired + paid member can purchase a new period directly from their profile.
+    await nav("Members");
+    await page.getByRole("textbox", { name: "Search name, phone or member ID" }).fill("Vikram");
+    await page.getByRole("button", { name: "Open Vikram Singh", exact: true }).click();
+    const expiredMember = data.members.find(m => m.name === "Vikram Singh");
+    const expiredPeriod = { ...data.memberships.find(s => s.memberId === expiredMember.id) };
+    const oldReceipt = { ...data.payments.find(p => p.memberId === expiredMember.id) };
+    const periodsBeforePurchase = data.memberships.filter(s => s.memberId === expiredMember.id).length;
+    await nav("Members");
+    await page.getByRole("textbox", { name: "Search name, phone or member ID" }).fill("Vikram");
+    const expiredChip = page.getByRole("button", { name: /^Expired \(/ });
+    assert(await expiredChip.count() === 1);
+    const memberRow = page.locator(".member-records tbody tr").filter({ hasText: "Vikram Singh" });
+    const listShortcut = memberRow.getByRole("button", { name: "Extend Membership", exact: true });
+    assert(await listShortcut.isEnabled());
+    await listShortcut.click();
+    await page.getByRole("heading", { name: "Extend Membership", exact: true }).waitFor();
+    await close();
+    await page.getByRole("button", { name: "Open Vikram Singh", exact: true }).click();
+    const profileMessage = page.getByRole("link", { name: "WhatsApp Message", exact: true });
+    assert(await profileMessage.isVisible());
+    assert(decodeURIComponent(await profileMessage.getAttribute("href")).includes("expired on"));
+    const shortcut = page.getByRole("button", { name: "Extend Membership", exact: true });
+    assert(await shortcut.isEnabled());
+    await shortcut.click();
+    await page.getByRole("heading", { name: "Extend Membership", exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Start date", { exact: true }).inputValue(), today());
+    assert(await page.getByRole("button", { name: "Receive full payment", exact: true }).isEnabled());
+    await page.getByRole("button", { name: "Receive full payment", exact: true }).click();
+    await receipt();
+    assert.equal(writes.at(-1).action_type, "membership");
+    assert.equal(data.memberships.filter(s => s.memberId === expiredMember.id).length, periodsBeforePurchase + 1);
+    assert.deepEqual(data.memberships.find(s => s.id === expiredPeriod.id), expiredPeriod);
+    assert.deepEqual(data.payments.find(p => p.id === oldReceipt.id), oldReceipt);
+    assert.equal(await page.getByRole("button", { name: "Extend Membership", exact: true }).count(), 0);
+    assert(await page.getByRole("button", { name: "Collect payment", exact: true }).isDisabled());
     await nav("Dashboard");
     await page.getByRole("button", { name: "Add member", exact: true }).click();
     await page

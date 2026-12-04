@@ -21,6 +21,10 @@ export function MemberRegistration({
   const [planId, setPlanId] = useState(data.plans[0]?.id || "");
   const [enroll, setEnroll] = useState(data.plans.length > 0);
   const [start, setStart] = useState(t);
+  const [joined, setJoined] = useState(member?.joined || t);
+  const [startEdited, setStartEdited] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(t);
+  const [paymentDateEdited, setPaymentDateEdited] = useState(false);
   const [paymentTiming, setPaymentTiming] = useState("received");
   const [dueDate, setDueDate] = useState(t);
   const [base, setBase] = useState((data.plans[0]?.price || 0) / 100);
@@ -47,7 +51,13 @@ export function MemberRegistration({
         type="date"
         required
         max={t}
-        defaultValue={member?.joined || t}
+        value={joined}
+        onChange={(event) => {
+          const value = event.target.value;
+          setJoined(value);
+          if (!member && !startEdited) setStart(value);
+          if (!member && !paymentDateEdited) setPaymentDate(value);
+        }}
       />
     </label>
   );
@@ -175,7 +185,7 @@ export function MemberRegistration({
               Add membership
             </label>
           </div>
-          {joiningField}
+          {!enroll && joiningField}
           {!data.plans.length && (
             <p className="helper">
               Create a plan in Settings to add a membership. You can save this
@@ -184,8 +194,8 @@ export function MemberRegistration({
           )}
           {enroll && (
             <>
-              <div className="form-grid">
-                <label>
+              <div className="form-grid registration-membership-grid">
+                <label className="registration-plan-field">
                   Membership plan
                   <select
                     aria-label="Membership plan"
@@ -207,6 +217,7 @@ export function MemberRegistration({
                     ))}
                   </select>
                 </label>
+                {joiningField}
                 <label>
                   Start date
                   <input
@@ -214,7 +225,10 @@ export function MemberRegistration({
                     type="date"
                     required
                     value={start}
-                    onChange={(e) => setStart(e.target.value)}
+                    onChange={(e) => {
+                      setStart(e.target.value);
+                      setStartEdited(true);
+                    }}
                   />
                 </label>
                 <label>
@@ -316,7 +330,10 @@ export function MemberRegistration({
               ) : (
                 <>
                   <input name="dueDate" type="hidden" value={start} />
-                  <PaymentDetails amount={total} />
+                  <PaymentDetails amount={total} gym={data.gym} paymentDate={paymentDate} onPaymentDateChange={(value) => {
+                    setPaymentDate(value);
+                    setPaymentDateEdited(true);
+                  }} />
                 </>
               )}
             </>

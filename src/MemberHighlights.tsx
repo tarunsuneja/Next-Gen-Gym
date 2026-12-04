@@ -1,3 +1,4 @@
+import { birthdayMessage } from "./WhatsAppActions";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ModalView } from "./ModalView";
@@ -32,7 +33,7 @@ export function MemberHighlights({
   return (
     <section className={variant === "movement" ? "panel stat movement-metric" : "panel member-highlights birthday-highlights"} aria-label={variant === "movement" ? "Member movement this month" : "Member birthdays"}>
       {variant === "movement" ? <>
-        <div className="movement-metric-heading"><span>Member movement</span><span className="stat-icon violet"><Users size={19}/></span></div>
+        <div className="movement-metric-heading"><span>Member Activity</span><span className="stat-icon violet"><Users size={19}/></span></div>
         <div className="movement-metric-values">
           {(["joined", "left"] as const).map(kind=><div className={`movement-card ${kind}`} key={kind}>
             <button type="button" aria-haspopup="dialog" aria-label={kind === "joined" ? "View members joined this month" : "View members who left this month"} onClick={()=>setMovement(kind)}>
@@ -68,10 +69,10 @@ export function MemberHighlights({
                 className="small-button birthday-wish"
                 target="_blank"
                 rel="noopener noreferrer"
-                href={`https://wa.me/${normalizePhone(m.phone).length === 10 ? "91" : ""}${normalizePhone(m.phone)}?text=${encodeURIComponent(`Happy Birthday, ${m.name}! Wishing you a wonderful year of health, strength and happiness. Best wishes from ${data.gym.name}!`)}`}
+                href={`https://wa.me/${normalizePhone(m.phone).length === 10 ? "91" : ""}${normalizePhone(m.phone)}?text=${encodeURIComponent(birthdayMessage(data, m))}`}
               >
                 <MessageCircle size={15} />
-                WhatsApp wishes
+                WhatsApp Message
               </a>
             </div>
           ))}

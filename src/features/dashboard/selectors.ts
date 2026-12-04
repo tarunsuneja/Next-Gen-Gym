@@ -28,7 +28,8 @@ export function dashboardMetrics(
     rangeVisits = 0,
     prevVisits = 0,
     pending = 0,
-    activeCount = 0;
+    activeCount = 0,
+    expiredCount = 0;
   for (const payment of data.payments) {
     if (payment.voided) continue;
     validPayments.push(payment);
@@ -52,6 +53,7 @@ export function dashboardMetrics(
     currentMembers.push(member);
     if (index.active(member.id, t)) activeCount++;
     const period = index.latest(member.id);
+    if (period && period.end < t) expiredCount++;
     if (period && period.end >= t && period.end <= renewalCutoff)
       soon.push(member);
   }
@@ -102,6 +104,7 @@ export function dashboardMetrics(
   return {
     currentMembers,
     activeCount,
+    expiredCount,
     pending,
     todayPayments,
     soon,

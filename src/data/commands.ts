@@ -1,6 +1,7 @@
 import type { Member, StaffRole } from "../domain";
 export type PaymentMethod = "Cash" | "UPI" | "Card" | "Bank transfer";
 export type PaymentInput = {
+  paymentDate?: string;
   amount: number;
   method: string;
   reference: string;
@@ -28,7 +29,7 @@ export type CommandPayloads = {
     sharedPhone?: boolean;
     enrollment?: Omit<PurchaseInput, "memberId">;
   };
-  memberDelete: Identified;
+  memberDelete: Identified & { reason?: string };
   membership: PurchaseInput;
   membershipEdit: Reason & {
     planName: string;
@@ -53,7 +54,16 @@ export type CommandPayloads = {
     note: string;
     nextDate: string;
   };
-  settings: { name: string; phone: string; address: string };
+  settings: {
+    name: string;
+    phone: string;
+    address: string;
+    paymentQr?: string;
+    paymentPayee?: string;
+    whatsappMessages?: Partial<
+      Record<"welcome" | "receipt" | "due" | "birthday" | "expiry" | "extension", string>
+    >;
+  };
   plan: { id?: string; name: string; months: number; price: number };
   planDelete: Identified;
   staffAdd: { email: string; role: StaffRole };

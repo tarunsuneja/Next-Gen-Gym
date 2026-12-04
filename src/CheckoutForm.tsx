@@ -91,7 +91,7 @@ function PurchaseFields({ data, member }: { data: Data; member: Member }) {
         )}
         <MembershipPricing base={base} onBase={setBase} onTotal={setTotal} />
       </section>
-      <PaymentDetails amount={total} />
+      <PaymentDetails amount={total} gym={data.gym} />
     </div>
   );
 }
@@ -131,28 +131,31 @@ function BalanceFields({ data, member }: { data: Data; member: Member }) {
         This settles the full remaining balance. Previous receipts stay
         unchanged.
       </p>
-      <PaymentDetails amount={amount} />
+      <PaymentDetails amount={amount} gym={data.gym} />
     </>
   );
 }
 export function CheckoutForm({
   data,
   member,
+  initialPurchase = false,
   onReadyChange,
 }: {
   data: Data;
   member?: Member;
+  initialPurchase?: boolean;
   onReadyChange?: (ready: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [memberId, setMemberId] = useState(member?.id || "");
   const [mode, setMode] = useState<"purchase" | "balance">(
-    member &&
+    initialPurchase || (member &&
       !data.memberships.some((s) => s.memberId === member.id && !s.cancelled)
+    )
       ? "purchase"
       : "balance",
   );
-  const [purchaseConfirmed, setPurchaseConfirmed] = useState(false);
+  const [purchaseConfirmed, setPurchaseConfirmed] = useState(initialPurchase);
   const [requestId] = useState(id);
   const selected = data.members.find((m) => m.id === memberId);
   const hasMembership =

@@ -214,7 +214,7 @@ try {
     await page.locator(".profile-more summary").click();
     assert(
       await page
-        .getByRole("link", { name: "WhatsApp wishes", exact: true })
+        .locator(".profile-more").getByRole("link", { name: "WhatsApp Message", exact: true })
         .isVisible(),
     );
     await page.getByRole("button", { name: "Archive", exact: true }).click();

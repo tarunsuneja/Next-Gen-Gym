@@ -107,7 +107,7 @@ export default function PendingPayments({
                           phone={member.phone}
                           message={dueMessage(data, member)}
                         >
-                          WhatsApp Reminder
+                          WhatsApp Message
                         </WhatsAppLink>
                       </div>
                     </td>

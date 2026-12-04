@@ -1,15 +1,15 @@
+import { ModalView } from "./ModalView";
 import { ServerHistory } from "./shared/ServerHistory";
 import { supportsHistory } from "./data/history";
 import type { AuditEntry } from "./domain";
 import { useState, type FormEvent } from "react";
 import {
   UserPlus,
-  ShieldCheck,
   UserCog,
   History,
   ChevronRight,
 } from "lucide-react";
-import type { Data, StaffRole } from "./domain";
+import type { Data, Staff, StaffRole } from "./domain";
 import type { Action } from "./api";
 const roleLabel: Record<string, string> = {
   owner: "Admin",
@@ -69,133 +69,200 @@ export function StaffManager({
   flash: (s: string) => void;
 }) {
   const staff = data.staff ?? [];
+  const [editor, setEditor] = useState<{ member?: Staff } | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<StaffRole>("reception");
-  async function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const [enabled, setEnabled] = useState(true);
+  const [error, setError] = useState("");
+  function open(member?: Staff) {
+    setEmail(member?.email || "");
+    setRole(member?.role || "reception");
+    setEnabled(member?.enabled ?? true);
+    setError("");
+    setEditor({ member });
+  }
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const member = editor?.member;
     const saved = await mutate(
-      { type: "staffAdd", payload: { email: email.trim(), role } },
-      "Staff added",
+      member
+        ? {
+            type: "staffUpdate",
+            payload: { id: member.id, role, enabled },
+          }
+        : { type: "staffAdd", payload: { email: email.trim(), role } },
+      member ? "Staff updated" : "Staff added",
     );
-    if (!saved) return;
-    setEmail("");
-    setRole("reception");
+    if (saved) setEditor(null);
+    else
+      setError(
+        "Unable to save. Check the email and account permissions, then try again.",
+      );
   }
   return (
-    <section className="panel settings-card">
+    <section className="panel settings-card staff-access-card">
       <div className="panel-header">
         <h2>
-          <UserCog size={18} /> Staff &amp; access
+          <UserCog size={18} /> Staff &amp; Access
         </h2>
-        <span className="section-caption">
-          {staff.length} {staff.length === 1 ? "account" : "accounts"}
-        </span>
-      </div>
-      <p className="helper">
-        Admins manage everything. Staff can record members, payments,
-        memberships and attendance. Create the person's account in Supabase
-        Authentication first, then add their email here.
-      </p>
-      <div
-        className="record-scroll"
-        role="region"
-        aria-label="Staff accounts"
-        tabIndex={0}
-      >
-        {staff.map((s) => (
-          <div className="list-item" key={s.id}>
-            <span className="list-icon">
-              <ShieldCheck size={18} />
-            </span>
-            <div>
-              <strong>{s.email}</strong>
-              <small>
-                {roleLabel[s.role] || s.role}
-                {s.self && " · You"}
-                {!s.enabled && " · Disabled"}
-              </small>
-            </div>
-            <select
-              aria-label={`Role for ${s.email}`}
-              value={s.role}
-              disabled={busy || s.self}
-              onChange={(e) =>
-                mutate(
-                  {
-                    type: "staffUpdate",
-                    payload: {
-                      id: s.id,
-                      role: e.target.value === "owner" ? "owner" : "reception",
-                      enabled: s.enabled,
-                    },
-                  },
-                  "Staff role updated",
-                )
-              }
-            >
-              <option value="owner">Admin</option>
-              <option value="reception">Staff</option>
-            </select>
-            <button
-              className="small-button"
-              disabled={busy || s.self}
-              onClick={() =>
-                mutate(
-                  {
-                    type: "staffUpdate",
-                    payload: { id: s.id, role: s.role, enabled: !s.enabled },
-                  },
-                  s.enabled ? "Staff disabled" : "Staff enabled",
-                )
-              }
-            >
-              {s.enabled ? "Disable" : "Enable"}
-            </button>
-            <button
-              className="small-button danger-text"
-              disabled={busy || s.self}
-              onClick={() => {
-                if (
-                  confirm(
-                    `Remove access for ${s.email}? Their account stays in Authentication.`,
-                  )
-                )
-                  mutate(
-                    { type: "staffRemove", payload: { id: s.id } },
-                    "Staff removed",
-                  );
-                else flash("No changes made");
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-      </div>
-      <form className="inline-form staff-add" onSubmit={add}>
-        <input
-          type="email"
-          aria-label="New staff email"
-          placeholder="staff@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <select
-          aria-label="New staff role"
-          value={role}
-          onChange={(e) => setRole(e.target.value as StaffRole)}
+        <button
+          type="button"
+          className="small-button"
+          disabled={busy}
+          onClick={() => open()}
         >
-          <option value="reception">Staff user</option>
-          <option value="owner">Admin user</option>
-        </select>
-        <button className="primary" disabled={busy || !email.trim()}>
-          <UserPlus size={16} /> Add staff
+          <UserPlus size={15} /> Add Staff
         </button>
-      </form>
+      </div>
+      <div className="staff-table-container">
+        <table className="staff-access-table">
+          <caption className="sr-only">
+            Staff accounts and access permissions
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Account</th>
+              <th scope="col">Role</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {staff.map((member) => (
+              <tr key={member.id}>
+                <td>
+                  <strong>{member.email}</strong>
+                  {member.self && <small>You</small>}
+                </td>
+                <td>{roleLabel[member.role] || member.role}</td>
+                <td>
+                  <span
+                    className={`badge ${member.enabled ? "success" : "neutral"}`}
+                  >
+                    {member.enabled ? "Active" : "Disabled"}
+                  </span>
+                </td>
+                <td>
+                  <div className="staff-row-actions">
+                    <button
+                      type="button"
+                      className="small-button"
+                      disabled={busy || member.self}
+                      aria-label={`Edit ${member.email}`}
+                      onClick={() => open(member)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="small-button danger-text"
+                      disabled={busy || member.self}
+                      aria-label={`Delete access for ${member.email}`}
+                      onClick={async () => {
+                        if (
+                          confirm(
+                            `Delete gym access for ${member.email}? Their Authentication account and past records will be kept.`,
+                          )
+                        ) {
+                          await mutate(
+                            { type: "staffRemove", payload: { id: member.id } },
+                            "Staff access deleted",
+                          );
+                        } else flash("No changes made");
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!staff.length && <p className="helper">No staff accounts added.</p>}
+      </div>
+      {editor && (
+        <ModalView
+          title={editor.member ? "Edit Staff Access" : "Add Staff"}
+          busy={busy}
+          close={() => setEditor(null)}
+        >
+          <form className="staff-access-form" onSubmit={save}>
+            <label>
+              Email
+              <input
+                type="email"
+                aria-label={editor.member ? "Staff email" : "New staff email"}
+                required
+                maxLength={254}
+                value={email}
+                readOnly={!!editor.member}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            {!editor.member && (
+              <p className="helper">
+                Create the account in Supabase Authentication first, then enter
+                its email here.
+              </p>
+            )}
+            <label>
+              Role
+              <select
+                aria-label="Staff role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as StaffRole)}
+              >
+                <option value="reception">Staff</option>
+                <option value="owner">Admin</option>
+              </select>
+            </label>
+            <p className="helper">
+              Admins manage everything. Staff can manage members, payments,
+              memberships and attendance.
+            </p>
+            {editor.member && (
+              <label>
+                Status
+                <select
+                  value={enabled ? "active" : "disabled"}
+                  onChange={(e) => setEnabled(e.target.value === "active")}
+                >
+                  <option value="active">Active</option>
+                  <option value="disabled">Disabled</option>
+                </select>
+              </label>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="form-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setEditor(null)}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={busy || !email.trim()}>
+                {busy
+                  ? "Saving…"
+                  : editor.member
+                    ? "Save Changes"
+                    : "Add Staff"}
+              </button>
+            </div>
+          </form>
+        </ModalView>
+      )}
     </section>
   );
 }
+
 export function AuditLog({ data }: { data: Data }) {
   const audit = data.audit ?? [];
   return (

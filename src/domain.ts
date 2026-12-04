@@ -262,7 +262,16 @@ export type Data = {
   whatsapp?: WhatsApp;
   staff?: Staff[];
   audit?: AuditEntry[];
-  gym: { name: string; phone: string; address: string };
+  gym: {
+    name: string;
+    phone: string;
+    address: string;
+    paymentQr?: string;
+    paymentPayee?: string;
+    whatsappMessages?: Partial<
+      Record<"welcome" | "receipt" | "due" | "birthday" | "expiry" | "extension", string>
+    >;
+  };
 };
 export const today = () => indiaDayFormatter.format(new Date());
 // randomUUID is restricted to secure contexts; local Wi-Fi HTTP previews are not.
@@ -297,7 +306,7 @@ export function expiry(start: string, months: number) {
     Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
   ).getUTCDate();
   d.setUTCDate(Math.min(day, last));
-  return shiftDay(d.toISOString().slice(0, 10), -1);
+  return d.toISOString().slice(0, 10);
 }
 export const outstanding = (d: Data, m: Membership) => {
   if (m.cancelled) return 0;

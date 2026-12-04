@@ -97,7 +97,7 @@ export function ServerHistory<T extends Payment | AuditEntry | Attendance>({
       )}
       {page && render(page.rows)}
       {page && (
-        <div className="pagination" aria-label={`${label} pagination`}>
+        <div className="pagination server-pagination" aria-label={`${label} pagination`}>
           <span>
             Page {cursors.length} · {page.rows.length} {label}
           </span>

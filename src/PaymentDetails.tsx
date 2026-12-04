@@ -1,6 +1,16 @@
 import { useState } from "react";
-import { id, money } from "./domain";
-export function PaymentDetails({ amount }: { amount: number }) {
+import { type Data, id, money, today } from "./domain";
+export function PaymentDetails({
+  amount,
+  gym,
+  paymentDate,
+  onPaymentDateChange,
+}: {
+  amount: number;
+  gym?: Data["gym"];
+  paymentDate?: string;
+  onPaymentDateChange?: (value: string) => void;
+}) {
   const [method, setMethod] = useState("Cash");
   const [requestId] = useState(id);
   return (
@@ -17,6 +27,19 @@ export function PaymentDetails({ amount }: { amount: number }) {
       ) : (
         <>
           <div className="form-grid">
+            <label>
+              Payment Date
+              <input
+                name="paymentDate"
+                aria-label="Payment date"
+                type="date"
+                required
+                {...(paymentDate !== undefined
+                  ? { value: paymentDate, onChange: (event: React.ChangeEvent<HTMLInputElement>) => onPaymentDateChange?.(event.target.value) }
+                  : { defaultValue: today() })}
+                max={today()}
+              />
+            </label>
             <label>
               Amount received (₹)
               <input
@@ -43,6 +66,18 @@ export function PaymentDetails({ amount }: { amount: number }) {
               </select>
             </label>
           </div>
+          {method === "UPI" && gym?.paymentQr && (
+            <div className="payment-qr-display">
+              <h4>Scan To Pay</h4>
+              <img src={gym.paymentQr} alt="Gym UPI payment QR code" />
+              {gym.paymentPayee && <strong>{gym.paymentPayee}</strong>}
+              <span>{money(amount)}</span>
+              <p className="helper">
+                Verify the payee in your UPI app. Confirm receipt before
+                recording payment.
+              </p>
+            </div>
+          )}
           <label>
             {method === "Cash"
               ? "Collection note (optional)"
@@ -50,7 +85,11 @@ export function PaymentDetails({ amount }: { amount: number }) {
             <input
               key={method}
               name="reference"
-              aria-label={method === "Cash" ? "Collection note (optional)" : "Transaction reference"}
+              aria-label={
+                method === "Cash"
+                  ? "Collection note (optional)"
+                  : "Transaction reference"
+              }
               maxLength={150}
               autoComplete="off"
               placeholder={

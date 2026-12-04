@@ -138,7 +138,7 @@ export function Reports({
   const methods = ["Cash", "UPI", "Card", "Bank transfer"];
 
   return (
-    <>
+    <div className="reports-workspace">
       <div className="tabs range-tabs" role="tablist" aria-label="Report range">
         {REPORT_RANGES.map((r) => (
           <button
@@ -559,6 +559,6 @@ export function Reports({
         periods, not unique members. Use Print / PDF to archive the current
         view.
       </p>
-    </>
+    </div>
   );
 }

@@ -9,6 +9,7 @@ import { chartBuckets, dashWindow, kolkataDay } from "../src/analytics.tsx";
 import { seed } from "./fixtures.ts";
 import {
   expiry,
+  date,
   outstanding,
   balance,
   validatePayment,
@@ -148,10 +149,11 @@ test("freeze eligibility, expiry extension, conflicts and cancellation", () => {
   );
 });
 test("calendar expiry handles month-end and leap years", () => {
-  assert.equal(expiry("2026-01-31", 1), "2026-02-27");
-  assert.equal(expiry("2024-01-31", 1), "2024-02-28");
-  assert.equal(expiry("2026-10-06", 1), "2026-11-05");
-  assert.equal(expiry("2024-02-29", 12), "2025-02-27");
+  assert.equal(expiry("2026-01-31", 1), "2026-02-28");
+  assert.equal(expiry("2024-01-31", 1), "2024-02-29");
+  assert.equal(expiry("2026-10-06", 1), "2026-11-06");
+  assert.equal(expiry("2024-02-29", 12), "2025-02-28");
+  assert.equal(expiry("2026-10-02", 1), "2026-11-02");
 });
 test("legacy balances require full settlement and void restoration", () => {
   const d = seed(),
@@ -346,6 +348,9 @@ import {
   welcomeMessage,
   receiptMessage,
   dueMessage,
+  expiryMessage,
+  memberContactMessage,
+  extensionMessage,
 } from "../src/WhatsAppActions";
 test("WhatsApp actions encode messages and use recorded payment and balance details", () => {
   const data = seed(),
@@ -364,6 +369,21 @@ test("WhatsApp actions encode messages and use recorded payment and balance deta
   assert.ok(receiptMessage(data, payment).includes(payment.receipt));
   assert.ok(receiptMessage(data, payment).includes(payment.method));
   assert.ok(dueMessage(data, member).includes(member.name));
+  const expiredMember = data.members[4];
+  const expiredPeriod = data.memberships.find(s => s.memberId === expiredMember.id)!;
+  assert.ok(expiryMessage(data, expiredMember).includes("expired on"));
+  assert.ok(!expiryMessage(data, expiredMember).includes("pending membership fee"));
+  assert.ok(memberContactMessage(data, data.members[2]).includes("pending membership fee"));
+  data.gym.whatsappMessages = { expiry: "Hello {memberName}, your {planName} ended on {endDate}." };
+  assert.equal(memberContactMessage(data, expiredMember), `Hello ${expiredMember.name}, your ${expiredPeriod.planName} ended on ${date(expiredPeriod.end)}.`);
+  const receiptPeriod = data.memberships.find(s => s.id === payment.membershipId)!;
+  data.memberships.push({ ...receiptPeriod, id: id(), start: shiftDay(today(), 60), end: shiftDay(today(), 90) });
+  data.gym.whatsappMessages.extension = "Receipt {receipt}: {planName}, {startDate} to {endDate}, {amount}.";
+  const confirmation = extensionMessage(data, payment);
+  assert.ok(confirmation.includes(payment.receipt));
+  assert.ok(confirmation.includes(date(receiptPeriod.start)));
+  assert.ok(confirmation.includes(date(receiptPeriod.end)));
+  assert.ok(!confirmation.includes("{amount}"));
 });
 import { buildWorkspaceIndex } from "../src/domain/workspaceIndex";
 import { parseWorkspace } from "../src/data/workspaceContract";

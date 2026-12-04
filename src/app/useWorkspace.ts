@@ -1,4 +1,6 @@
 import { clearPhotoCache } from "../data/photos";
+import type { User } from "@supabase/supabase-js";
+import { accountName, shortAccountName } from "../shared/accountName";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   liveAction,
@@ -24,6 +26,8 @@ export function useWorkspace(online: boolean, callbacks: Callbacks) {
   effects.current = callbacks;
   const [data, setData] = useState<Data | null>(null);
   const [session, setSession] = useState<string | null>(null);
+  const [loginName, setLoginName] = useState("");
+  const [loginShortName, setLoginShortName] = useState("");
   const [role, setRole] = useState<StaffRole>("reception");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -115,8 +119,9 @@ export function useWorkspace(online: boolean, callbacks: Callbacks) {
   useEffect(() => {
     if (!supabase) return;
     let disposed = false;
-    const update = (userId: string | null) => {
+    const update = (user: User | null) => {
       if (disposed) return;
+      const userId = user?.id ?? null;
       if (identity.current !== userId) {
         loadController.current?.abort();
         epoch.current++;
@@ -131,6 +136,8 @@ export function useWorkspace(online: boolean, callbacks: Callbacks) {
         effects.current.onSignedOut();
       }
       setSession(userId);
+      setLoginName(accountName(user));
+      setLoginShortName(shortAccountName(user));
     };
     let receivedEvent = false;
     if (invitationSession)
@@ -141,10 +148,10 @@ export function useWorkspace(online: boolean, callbacks: Callbacks) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, s) => {
       receivedEvent = true;
-      update(s?.user.id ?? null);
+      update(s?.user ?? null);
     });
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!receivedEvent && !error) update(data.session?.user.id ?? null);
+      if (!receivedEvent && !error) update(data.session?.user ?? null);
     });
     return () => {
       disposed = true;
@@ -245,6 +252,8 @@ export function useWorkspace(online: boolean, callbacks: Callbacks) {
     () => ({
       data,
       session,
+      loginName,
+      loginShortName,
       role,
       busy,
       setBusy,
@@ -259,6 +268,8 @@ export function useWorkspace(online: boolean, callbacks: Callbacks) {
     [
       data,
       session,
+      loginName,
+      loginShortName,
       role,
       busy,
       error,

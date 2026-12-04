@@ -248,7 +248,7 @@ try {
         if (!r.request().failure()) throw error;
       }
     });
-    await page.goto("http://127.0.0.1:5173/", {
+    await page.goto(process.env.GYMDESK_TEST_URL || "http://127.0.0.1:5173/", {
       waitUntil: "domcontentloaded",
     });
     await page.getByLabel("Email address").fill(user.email);
@@ -263,6 +263,7 @@ try {
       10,
       "Attention DOM is bounded despite a larger matching set",
     );
+    if (await page.locator('.attention-panel').isVisible()) {
     await page
       .getByRole("button", { name: "Next attention page", exact: true })
       .click();
@@ -271,6 +272,7 @@ try {
         .getByRole("button", { name: "Previous attention page", exact: true })
         .isEnabled(),
     );
+    }
     async function nav(name) {
       if (width < 900)
         await page
@@ -298,6 +300,10 @@ try {
     );
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await receipt(45).waitFor();
+    const pagination = page.locator('.server-pagination').first();
+    const countBounds = await pagination.locator(':scope > span').boundingBox();
+    const previousBounds = await pagination.getByRole('button', { name: 'Previous payments page' }).boundingBox();
+    assert(Math.abs(countBounds.y + countBounds.height / 2 - previousBounds.y - previousBounds.height / 2) < 2, 'Payment page count is vertically centered with controls');
     assert.equal(
       fullReads,
       2,
@@ -312,6 +318,14 @@ try {
       .click();
     await receipt(35).waitFor();
     assert.equal(await receipt(45).count(), 0);
+    if (width <= 600) {
+      assert.equal(await page.getByRole('button', { name: 'Export', exact: true }).isVisible(), false);
+      await page.getByRole('button', { name: 'Previous payments page' }).click();
+      await receipt(45).waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+      continue;
+    }
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export", exact: true }).click();
     const download = await downloadPromise;

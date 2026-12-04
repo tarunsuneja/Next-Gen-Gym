@@ -34,29 +34,26 @@ export function MemberPhoto({
       img.src = url;
       await img.decode();
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 256;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw Error("Image processing unavailable.");
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, 256, 256);
       const side = Math.min(img.naturalWidth, img.naturalHeight);
-      ctx.drawImage(
-        img,
-        (img.naturalWidth - side) / 2,
-        (img.naturalHeight - side) / 2,
-        side,
-        side,
-        0,
-        0,
-        256,
-        256,
-      );
-      let result = canvas.toDataURL("image/jpeg", 0.8);
-      for (const quality of [0.65, 0.5, 0.35]) {
-        if (result.length <= 100000) break;
-        result = canvas.toDataURL("image/jpeg", quality);
+      const maxBytes = 20 * 1024;
+      let result = "";
+      // Keep faces legible; reduce dimensions only if quality adjustment is insufficient.
+      for (const size of [192, 160, 128]) {
+        canvas.width = canvas.height = Math.min(size, side);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, (img.naturalWidth - side) / 2,
+          (img.naturalHeight - side) / 2, side, side,
+          0, 0, canvas.width, canvas.height);
+        for (const quality of [0.72, 0.6, 0.48]) {
+          result = canvas.toDataURL("image/jpeg", quality);
+          if (atob(result.split(",")[1]).length <= maxBytes) break;
+        }
+        if (atob(result.split(",")[1]).length <= maxBytes) break;
       }
-      if (result.length > 100000)
+      if (atob(result.split(",")[1]).length > maxBytes)
         throw Error("Please choose a simpler or smaller photo.");
       if (current === version.current) setPhoto(result);
     } catch {
